@@ -6,7 +6,9 @@ import {
   fetchBookings,
   fetchCars,
   fetchHealth,
+  fetchMonthlyReport,
   pickUpBooking,
+  returnBooking,
 } from "./api/bookingsApi";
 
 const INITIAL_FORM = {
@@ -37,6 +39,9 @@ export default function App() {
   const [banner, setBanner] = useState(null);
   const [extensionInputs, setExtensionInputs] = useState({});
   const [selectedHistory, setSelectedHistory] = useState(null);
+  const [returnInputs, setReturnInputs] = useState({});
+  const [reportMonth, setReportMonth] = useState("2026-12");
+  const [reportData, setReportData] = useState(null);
 
   async function refreshList(nextFilters = filters) {
     try {
@@ -102,6 +107,33 @@ export default function App() {
       const data = await fetchBookingDetail(booking.id);
       setSelectedHistory({ booking: data.booking, history: data.history || [] });
     } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleReturn(booking) {
+    const input = returnInputs[booking.id] || {};
+    const kmDriven = input.kmDriven === undefined || input.kmDriven === "" ? undefined : Number(input.kmDriven);
+    const returnTime = input.returnTime ? input.returnTime : undefined;
+    try {
+      const data = await returnBooking(booking.id, { kmDriven, returnTime });
+      setBanner({
+        type: "ok",
+        text: `Đã trả xe đơn #${data.booking.id}, tổng tiền ${money(data.booking.totalAmount)}`,
+      });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleLoadReport(event) {
+    event.preventDefault();
+    try {
+      const data = await fetchMonthlyReport(reportMonth);
+      setReportData(data);
+    } catch (err) {
+      setReportData(null);
       setBanner({ type: "err", text: err.message });
     }
   }
@@ -180,7 +212,10 @@ export default function App() {
                 <td>{booking.customerName}</td>
                 <td>{booking.startDate} → {booking.endDate}</td>
                 <td>{money(booking.rentalFee + booking.extensionFee)}</td>
-                <td>{STATUS_LABELS[booking.status] || booking.status}</td>
+                <td>
+                  {STATUS_LABELS[booking.status] || booking.status}
+                  {booking.status === "RETURNED" && <div>Tổng {money(booking.totalAmount)}</div>}
+                </td>
                 <td>
                   <div className="action-cell">
                     {booking.status === "BOOKED" && (
@@ -201,6 +236,36 @@ export default function App() {
                         />
                         <button type="button" className="secondary" onClick={() => handleExtend(booking)}>
                           Gia hạn
+                        </button>
+                      </>
+                    )}
+                    {booking.status === "ON_TRIP" && (
+                      <>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          placeholder="Km đã chạy"
+                          value={returnInputs[booking.id]?.kmDriven || ""}
+                          onChange={(e) =>
+                            setReturnInputs({
+                              ...returnInputs,
+                              [booking.id]: { ...(returnInputs[booking.id] || {}), kmDriven: e.target.value },
+                            })
+                          }
+                        />
+                        <input
+                          type="time"
+                          value={returnInputs[booking.id]?.returnTime || ""}
+                          onChange={(e) =>
+                            setReturnInputs({
+                              ...returnInputs,
+                              [booking.id]: { ...(returnInputs[booking.id] || {}), returnTime: e.target.value },
+                            })
+                          }
+                        />
+                        <button type="button" onClick={() => handleReturn(booking)}>
+                          Trả xe
                         </button>
                       </>
                     )}
@@ -249,6 +314,41 @@ export default function App() {
           )}
         </div>
       )}
+
+      <div className="card">
+        <h3>Báo cáo tháng</h3>
+        <form className="filter-row" onSubmit={handleLoadReport}>
+          <label>
+            Tháng{" "}
+            <input type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} required />
+          </label>
+          <button type="submit">Xem báo cáo</button>
+        </form>
+        {reportData && (
+          <>
+            <table>
+              <thead>
+                <tr>
+                  <th>Loại xe</th><th>Số đơn đã trả</th><th>Doanh thu</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(reportData.byCarType).map(([carType, values]) => (
+                  <tr key={carType}>
+                    <td>{carType}</td>
+                    <td>{values.returnedCount}</td>
+                    <td>{money(values.revenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p>
+              Tháng {reportData.month}: {reportData.totalReturnedCount} đơn đã trả · Tổng doanh thu{" "}
+              {money(reportData.totalRevenue)}
+            </p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

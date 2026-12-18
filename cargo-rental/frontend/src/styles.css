@@ -48,5 +48,6 @@ th { background: #f1f5f9; }
 .pager { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
 .action-cell { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .action-cell input { width: 82px; padding: 6px 8px; }
+.action-cell input[type="time"] { width: 112px; }
 .action-cell button { padding: 6px 10px; }
 button:disabled { background: #94a3b8; cursor: default; }
