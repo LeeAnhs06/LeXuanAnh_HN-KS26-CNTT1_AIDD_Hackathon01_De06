@@ -3,7 +3,7 @@
 - **Mã đề:** 06
 - **Họ và tên:** Lê Xuân Ánh
 - **Lớp:** CNTT1
-- **Link repository GitHub:** (chưa tạo — sẽ bổ sung sau khi tạo repo)
+- **Link repository GitHub:** https://github.com/LeeAnhs06/LeXuanAnh_HN-KS26-CNTT1_AIDD_Hackathon01
 - **Hệ điều hành:** Windows
 - **Phiên bản Java, Node.js:** Java OpenJDK 17.0.18, Node.js v22.19.0 (npm 11.19.0)
 
