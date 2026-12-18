@@ -1,0 +1,381 @@
+diff --git a/backend/src/main/java/com/cargo/controller/BookingController.java b/backend/src/main/java/com/cargo/controller/BookingController.java
+index f969c84..f5cfa0f 100644
+--- a/backend/src/main/java/com/cargo/controller/BookingController.java
++++ b/backend/src/main/java/com/cargo/controller/BookingController.java
+@@ -1,6 +1,7 @@
+ package com.cargo.controller;
+ 
+ import com.cargo.dto.CreateBookingRequest;
++import com.cargo.dto.ExtendBookingRequest;
+ import com.cargo.model.Booking;
+ import com.cargo.service.BookingService;
+ import java.util.Map;
+@@ -20,9 +21,15 @@ public class BookingController {
+   @GetMapping
+   public Map<String, Object> listBookings(
+       @RequestParam(required = false) String status,
+-      @RequestParam(defaultValue = "1") int page,
+-      @RequestParam(defaultValue = "10") int size) {
+-    return bookingService.listBookings(status, page, size);
++      @RequestParam(required = false) String carType,
++      @RequestParam(required = false) String page,
++      @RequestParam(required = false) String size) {
++    return bookingService.listBookings(status, carType, page, size);
++  }
++
++  @GetMapping("/{id}")
++  public Map<String, Object> getBookingDetail(@PathVariable Long id) {
++    return bookingService.getBookingDetail(id);
+   }
+ 
+   @PostMapping
+@@ -30,4 +37,16 @@ public class BookingController {
+     Booking created = bookingService.createBooking(request);
+     return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("booking", created));
+   }
++
++  @PostMapping("/{id}/pickup")
++  public Map<String, Booking> pickUpCar(@PathVariable Long id) {
++    return Map.of("booking", bookingService.pickUpCar(id));
++  }
++
++  @PostMapping("/{id}/extend")
++  public Map<String, Object> extendBooking(
++      @PathVariable Long id,
++      @RequestBody(required = false) ExtendBookingRequest request) {
++    return bookingService.extendBooking(id, request != null ? request.getExtraDays() : null);
++  }
+ }
+diff --git a/backend/src/main/java/com/cargo/dto/ExtendBookingRequest.java b/backend/src/main/java/com/cargo/dto/ExtendBookingRequest.java
+new file mode 100644
+index 0000000..f77b98a
+--- /dev/null
++++ b/backend/src/main/java/com/cargo/dto/ExtendBookingRequest.java
+@@ -0,0 +1,11 @@
++package com.cargo.dto;
++
++import com.fasterxml.jackson.databind.JsonNode;
++
++/** Body of an extension: { "extraDays": 3 }. Kept as JsonNode so 2.5 or "3" can be rejected with 400. */
++public class ExtendBookingRequest {
++  private JsonNode extraDays;
++
++  public JsonNode getExtraDays() { return extraDays; }
++  public void setExtraDays(JsonNode extraDays) { this.extraDays = extraDays; }
++}
+diff --git a/backend/src/main/java/com/cargo/model/BookingExtension.java b/backend/src/main/java/com/cargo/model/BookingExtension.java
+new file mode 100644
+index 0000000..2dabdcb
+--- /dev/null
++++ b/backend/src/main/java/com/cargo/model/BookingExtension.java
+@@ -0,0 +1,51 @@
++package com.cargo.model;
++
++import jakarta.persistence.*;
++import java.time.LocalDate;
++
++@Entity
++@Table(name = "booking_extensions")
++public class BookingExtension {
++  @Id
++  @GeneratedValue(strategy = GenerationType.IDENTITY)
++  private Long id;
++
++  @Column(name = "booking_id", nullable = false)
++  private Long bookingId;
++
++  @Column(name = "old_end_date", nullable = false)
++  private LocalDate oldEndDate;
++
++  @Column(name = "new_end_date", nullable = false)
++  private LocalDate newEndDate;
++
++  @Column(name = "added_days", nullable = false)
++  private int addedDays;
++
++  @Column(nullable = false)
++  private int fee;
++
++  @Column(name = "created_at", nullable = false)
++  private LocalDate createdAt;
++
++  public Long getId() { return id; }
++  public void setId(Long id) { this.id = id; }
++
++  public Long getBookingId() { return bookingId; }
++  public void setBookingId(Long bookingId) { this.bookingId = bookingId; }
++
++  public LocalDate getOldEndDate() { return oldEndDate; }
++  public void setOldEndDate(LocalDate oldEndDate) { this.oldEndDate = oldEndDate; }
++
++  public LocalDate getNewEndDate() { return newEndDate; }
++  public void setNewEndDate(LocalDate newEndDate) { this.newEndDate = newEndDate; }
++
++  public int getAddedDays() { return addedDays; }
++  public void setAddedDays(int addedDays) { this.addedDays = addedDays; }
++
++  public int getFee() { return fee; }
++  public void setFee(int fee) { this.fee = fee; }
++
++  public LocalDate getCreatedAt() { return createdAt; }
++  public void setCreatedAt(LocalDate createdAt) { this.createdAt = createdAt; }
++}
+diff --git a/backend/src/main/java/com/cargo/repository/BookingExtensionRepository.java b/backend/src/main/java/com/cargo/repository/BookingExtensionRepository.java
+new file mode 100644
+index 0000000..07f8f70
+--- /dev/null
++++ b/backend/src/main/java/com/cargo/repository/BookingExtensionRepository.java
+@@ -0,0 +1,9 @@
++package com.cargo.repository;
++
++import com.cargo.model.BookingExtension;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface BookingExtensionRepository extends JpaRepository<BookingExtension, Long> {
++  List<BookingExtension> findByBookingIdOrderByIdAsc(Long bookingId);
++}
+diff --git a/backend/src/main/java/com/cargo/service/BookingService.java b/backend/src/main/java/com/cargo/service/BookingService.java
+index eb1ba6f..e919dde 100644
+--- a/backend/src/main/java/com/cargo/service/BookingService.java
++++ b/backend/src/main/java/com/cargo/service/BookingService.java
+@@ -3,10 +3,14 @@ package com.cargo.service;
+ import com.cargo.dto.CreateBookingRequest;
+ import com.cargo.exception.ApiException;
+ import com.cargo.model.Booking;
++import com.cargo.model.BookingExtension;
+ import com.cargo.model.BookingStatus;
+ import com.cargo.model.Car;
++import com.cargo.model.CarType;
++import com.cargo.repository.BookingExtensionRepository;
+ import com.cargo.repository.BookingRepository;
+ import com.cargo.repository.CarRepository;
++import com.fasterxml.jackson.databind.JsonNode;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.time.temporal.ChronoUnit;
+@@ -16,22 +20,31 @@ import java.util.Map;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
+ 
+ @Service
+ public class BookingService {
+   public static final int MAX_BOOKING_DAYS = 30;
++  public static final int DEFAULT_PAGE_SIZE = 10;
++  public static final int MAX_PAGE_SIZE = 50;
++  public static final int MAX_PICKUP_DELAY_DAYS = 1;
++  public static final int MAX_EXTENSION_COUNT = 3;
++  public static final int MAX_ADDED_DAYS = 10;
+   private static final List<BookingStatus> HOLDING_STATUSES = List.of(BookingStatus.BOOKED, BookingStatus.ON_TRIP);
+ 
+   private final BookingRepository bookingRepository;
+   private final CarRepository carRepository;
++  private final BookingExtensionRepository bookingExtensionRepository;
+   private final String configuredToday;
+ 
+   public BookingService(
+       BookingRepository bookingRepository,
+       CarRepository carRepository,
++      BookingExtensionRepository bookingExtensionRepository,
+       @Value("${cargo.today:2026-12-18}") String configuredToday) {
+     this.bookingRepository = bookingRepository;
+     this.carRepository = carRepository;
++    this.bookingExtensionRepository = bookingExtensionRepository;
+     this.configuredToday = configuredToday;
+   }
+ 
+@@ -50,6 +63,37 @@ public class BookingService {
+     }
+   }
+ 
++  /** A whole number >= 1 (no upper limit); very long numbers are kept as Long.MAX_VALUE. */
++  private long parseWholeNumber(String raw, long defaultValue, String fieldName) {
++    if (raw == null || raw.isEmpty()) {
++      return defaultValue;
++    }
++    if (!raw.matches("^\\d+$")) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a whole number");
++    }
++    String digits = raw.replaceFirst("^0+(?=\\d)", "");
++    long value = digits.length() > 18 ? Long.MAX_VALUE : Long.parseLong(digits);
++    if (value < 1) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be 1 or more");
++    }
++    return value;
++  }
++
++  /** extraDays must be a JSON whole number from 1 to MAX_ADDED_DAYS (2.5 or "3" are rejected). */
++  private int parseExtraDays(JsonNode raw) {
++    if (raw == null || raw.isNull()) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, "extraDays is required");
++    }
++    if (!raw.isIntegralNumber() || !raw.canConvertToInt()) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, "extraDays must be a whole number");
++    }
++    int value = raw.intValue();
++    if (value < 1 || value > MAX_ADDED_DAYS) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, "extraDays must be between 1 and " + MAX_ADDED_DAYS);
++    }
++    return value;
++  }
++
+   /**
+    * Two bookings of the same car need at least one free day between them (cleaning day).
+    * Both periods include their first and last day.
+@@ -58,11 +102,25 @@ public class BookingService {
+     return !startA.isAfter(endB.plusDays(1)) && !startB.isAfter(endA.plusDays(1));
+   }
+ 
++  private static int percentForAddedDay(int dayNumber) {
++    if (dayNumber <= 2) return 100;
++    return 75;
++  }
++
++  /** Added days 1-2 cost 100% of the daily rate, from the 3rd added day 75%. */
++  public static int calculateExtensionFee(int dailyRate, int addedDays) {
++    int fee = 0;
++    for (int day = 1; day <= addedDays; day++) {
++      fee += (int) Math.round(dailyRate * percentForAddedDay(addedDays) / 100.0);
++    }
++    return fee;
++  }
++
+   public List<Car> listCars() {
+     return carRepository.findAllByOrderByIdAsc();
+   }
+ 
+-  public Map<String, Object> listBookings(String statusFilter, int page, int size) {
++  public Map<String, Object> listBookings(String statusFilter, String carTypeFilter, String rawPage, String rawSize) {
+     BookingStatus status = null;
+     if (statusFilter != null && !statusFilter.isEmpty()) {
+       try {
+@@ -71,17 +129,35 @@ public class BookingService {
+         throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid status filter");
+       }
+     }
++    CarType carType = null;
++    if (carTypeFilter != null && !carTypeFilter.isEmpty()) {
++      try {
++        carType = CarType.valueOf(carTypeFilter);
++      } catch (IllegalArgumentException ex) {
++        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid carType filter");
++      }
++    }
++    long page = parseWholeNumber(rawPage, 1, "page");
++    long size = parseWholeNumber(rawSize, DEFAULT_PAGE_SIZE, "size");
++    if (size > MAX_PAGE_SIZE) {
++      throw new ApiException(HttpStatus.BAD_REQUEST, "size must be between 1 and " + MAX_PAGE_SIZE);
++    }
+ 
+     List<Booking> bookings = bookingRepository.findAllByOrderByIdAsc();
+     if (status != null) {
+       final BookingStatus targetStatus = status;
+       bookings = bookings.stream().filter(b -> b.getStatus() == targetStatus).toList();
+     }
++    if (carType != null) {
++      final CarType targetType = carType;
++      bookings = bookings.stream().filter(b -> b.getCar().getCarType() == targetType).toList();
++    }
+ 
+     int totalItems = bookings.size();
+-    int totalPages = (totalItems + size - 1) / size;
+-    int fromIndex = Math.min(page * size, totalItems);
+-    int toIndex = Math.min(fromIndex + size, totalItems);
++    int totalPages = (int) ((totalItems + size - 1) / size);
++    // a page after the last one is an empty list
++    int fromIndex = page - 1 >= totalPages ? totalItems : (int) ((page - 1) * size);
++    int toIndex = (int) Math.min(fromIndex + size, totalItems);
+ 
+     Map<String, Object> result = new LinkedHashMap<>();
+     result.put("bookings", bookings.subList(fromIndex, toIndex));
+@@ -92,8 +168,20 @@ public class BookingService {
+     return result;
+   }
+ 
+-  private boolean hasConflict(Long carId, LocalDate start, LocalDate end) {
++  private Booking findBooking(Long bookingId) {
++    return bookingRepository.findById(bookingId)
++        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Booking not found"));
++  }
++
++  public Map<String, Object> getBookingDetail(Long bookingId) {
++    Booking booking = findBooking(bookingId);
++    List<BookingExtension> history = bookingExtensionRepository.findByBookingIdOrderByIdAsc(bookingId);
++    return Map.of("booking", booking, "history", history);
++  }
++
++  private boolean hasConflict(Long carId, Long ignoredBookingId, LocalDate start, LocalDate end) {
+     return bookingRepository.findByCarIdAndStatusIn(carId, HOLDING_STATUSES).stream()
++        .filter(other -> !other.getId().equals(ignoredBookingId))
+         .anyMatch(other -> tooClose(start, end, other.getStartDate(), other.getEndDate()));
+   }
+ 
+@@ -118,7 +206,7 @@ public class BookingService {
+     if (days > MAX_BOOKING_DAYS) {
+       throw new ApiException(HttpStatus.BAD_REQUEST, "A booking lasts at most 30 days");
+     }
+-    if (hasConflict(car.getId(), startDate, endDate)) {
++    if (hasConflict(car.getId(), -1L, startDate, endDate)) {
+       throw new ApiException(HttpStatus.CONFLICT, "Car is booked too close to this period (one cleaning day is needed)");
+     }
+ 
+@@ -131,4 +219,57 @@ public class BookingService {
+     booking.setStatus(BookingStatus.BOOKED);
+     return bookingRepository.save(booking);
+   }
++
++  public Booking pickUpCar(Long bookingId) {
++    Booking booking = findBooking(bookingId);
++    if (booking.getStatus() != BookingStatus.BOOKED) {
++      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED bookings can be picked up");
++    }
++    LocalDate today = getToday();
++    long daysSinceStart = ChronoUnit.DAYS.between(today, booking.getStartDate());
++    if (daysSinceStart < 0 || daysSinceStart > MAX_PICKUP_DELAY_DAYS) {
++      throw new ApiException(HttpStatus.CONFLICT, "Pick-up is only allowed on the start date or the day after");
++    }
++    booking.setStatus(BookingStatus.ON_TRIP);
++    return bookingRepository.save(booking);
++  }
++
++  @Transactional
++  public Map<String, Object> extendBooking(Long bookingId, JsonNode rawExtraDays) {
++    int addedDays = parseExtraDays(rawExtraDays);
++    Booking booking = bookingRepository.findById(bookingId).get();
++    if (booking.getStatus() != BookingStatus.BOOKED && booking.getStatus() != BookingStatus.ON_TRIP) {
++      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED or ON_TRIP bookings can be extended");
++    }
++    LocalDate oldEndDate = booking.getEndDate();
++    LocalDate newEndDate = oldEndDate.plusDays(addedDays);
++    LocalDate today = getToday();
++    if (oldEndDate.isBefore(today)) {
++      throw new ApiException(HttpStatus.CONFLICT, "Booking is overdue; return the car instead of extending");
++    }
++    if (booking.getExtensionCount() >= MAX_EXTENSION_COUNT) {
++      throw new ApiException(HttpStatus.CONFLICT, "Maximum extension limit (3) reached");
++    }
++    if (hasConflict(booking.getCar().getId(), booking.getId(), booking.getStartDate(), newEndDate)) {
++      throw new ApiException(HttpStatus.CONFLICT, "Car is booked too close to the new end date (one cleaning day is needed)");
++    }
++
++    int fee = calculateExtensionFee(booking.getCar().getDailyRate(), addedDays);
++    booking.setEndDate(newEndDate);
++    booking.setExtensionCount(booking.getExtensionCount() + 1);
++    booking.setExtensionFee(booking.getExtensionFee() + fee);
++    Booking saved = bookingRepository.save(booking);
++
++    BookingExtension extension = new BookingExtension();
++    extension.setBookingId(bookingId);
++    extension.setOldEndDate(oldEndDate);
++    extension.setNewEndDate(newEndDate);
++    extension.setAddedDays(addedDays);
++    extension.setFee(fee);
++    extension.setCreatedAt(today);
++    bookingExtensionRepository.save(extension);
++
++    List<BookingExtension> history = bookingExtensionRepository.findByBookingIdOrderByIdAsc(bookingId);
++    return Map.of("booking", saved, "fee", fee, "history", history);
++  }
+ }
