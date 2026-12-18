@@ -197,10 +197,13 @@ Chức năng có sẵn vẫn đúng trên dữ liệu mẫu: tạo đơn xe 1, 2
 
 Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `git status` và `npm run build` (trong `frontend/`). Ghi 1–2 câu nhận xét: có tệp nào bị sửa ngoài phạm vi không.
 
-Ảnh chụp dưới đây thực hiện tại HEAD `708cde3`; các commit sau đó chỉ cập nhật chính tệp `submission.md` này (bằng chứng chạy thật và mục 6), không sửa thêm mã nguồn:
+Ảnh chụp dưới đây thực hiện tại HEAD `ca1d6cd`; commit sau đó chỉ cập nhật chính tệp `submission.md` này (mục 6), không sửa thêm mã nguồn:
 
 ```text
 $ git log --oneline
+ca1d6cd style: refresh frontend UI and ignore IDE bin output
+463f544 docs: add GitHub repository link
+05fd3ee docs: real run evidence, diff review and submission
 708cde3 feat: car return fees and monthly report
 6490c69 feat: paid extension with history in MySQL and UI
 4baa4fe feat: fix pagination, car type filter and pickup
@@ -208,21 +211,23 @@ $ git log --oneline
 d8e9230 Initial commit: original starter-kit unmodified
 
 $ git diff --stat=140 d8e9230 HEAD
- PLAN.md                                                                                  |  55 +++++++++
- PROJECT_CONVENTIONS.md                                                                   |  57 +++++++++
- SPECIFICATION.md                                                                         | 104 ++++++++++++++++
- cargo-rental/backend/src/main/java/com/cargo/controller/BookingController.java           |  36 +++++-
- cargo-rental/backend/src/main/java/com/cargo/controller/ReportController.java            |  20 +++
- cargo-rental/backend/src/main/java/com/cargo/dto/ExtendBookingRequest.java               |  11 ++
+ PLAN.md                                                                                 |  55 ++++++
+ PROJECT_CONVENTIONS.md                                                                  |  57 ++++++
+ SPECIFICATION.md                                                                        | 104 +++++++++++
+ cargo-rental/.gitignore                                                                 |   2 +
+ cargo-rental/backend/src/main/java/com/cargo/controller/BookingController.java          |  36 +++-
+ cargo-rental/backend/src/main/java/com/cargo/controller/ReportController.java           |  20 ++
+ cargo-rental/backend/src/main/java/com/cargo/dto/ExtendBookingRequest.java              |  11 ++
  cargo-rental/backend/src/main/java/com/cargo/dto/ReturnBookingRequest.java               |  18 +++
- cargo-rental/backend/src/main/java/com/cargo/model/BookingExtension.java                 |  51 ++++++++
- cargo-rental/backend/src/main/java/com/cargo/repository/BookingExtensionRepository.java  |   9 ++
- cargo-rental/backend/src/main/java/com/cargo/service/BookingService.java                 | 287 ++++++++++++++++++++++++++++++++++++++++++--
- cargo-rental/frontend/src/App.jsx                                                        | 217 ++++++++++++++++++++++++++++++++-
- cargo-rental/frontend/src/api/bookingsApi.js                                             |  36 +++++-
- cargo-rental/frontend/src/styles.css                                                     |   4 +
- submission.md                                                                            |  17 ++-
- 14 files changed, 900 insertions(+), 22 deletions(-)
+ cargo-rental/backend/src/main/java/com/cargo/model/BookingExtension.java                |  51 +++++
+ cargo-rental/backend/src/main/java/com/cargo/repository/BookingExtensionRepository.java |   9 +
+ cargo-rental/backend/src/main/java/com/cargo/service/BookingService.java                | 287 +++++++++++++++++++++++++++-
+ cargo-rental/frontend/index.html                                                        |   3 +
+ cargo-rental/frontend/src/App.jsx                                                       | 391 ++++++++++++++++++++++++++++++++------
+ cargo-rental/frontend/src/api/bookingsApi.js                                            |  36 +++-
+ cargo-rental/frontend/src/styles.css                                                    | 447 +++++++++++++++++++++++++++++++++++++++++---
+ submission.md                                                                           | 192 +++++++++++++++++--
+ 16 files changed, 1609 insertions(+), 110 deletions(-)
 
 $ git status --short
 (sach sau commit cuoi - khong co dong nao)
@@ -231,10 +236,10 @@ $ npm run build   (trong cargo-rental/frontend/)
 > cargo-frontend@1.0.0 build
 > vite build
 ✓ 32 modules transformed.
-dist/index.html                  0.41 kB │ gzip:  0.28 kB
-dist/assets/index-Diyoc2p5.css   1.28 kB │ gzip:  0.57 kB
-dist/assets/index-DaaubNHB.js  151.40 kB │ gzip: 48.60 kB
-✓ built in 510ms
+dist/index.html                   0.68 kB │ gzip:  0.39 kB
+dist/assets/index-BcNpl6zn.css    6.02 kB │ gzip:  1.90 kB
+dist/assets/index-b4vvDuRk.js   153.42 kB │ gzip: 48.97 kB
+✓ built in 531ms
 ```
 
-Nhận xét phạm vi sửa: thay đổi chỉ nằm trong `BookingService`/`BookingController`, thêm `ReportController`, hai DTO mới, entity + repository lịch sử gia hạn, ba tệp frontend (`App.jsx`, `bookingsApi.js`, `styles.css`), ba tệp tài liệu chuẩn bị và `submission.md`. Không sửa `sample-agent.diff`, `database/init.sql`, cấu hình chạy hay các model/DTO có sẵn khác; `.env`, thư mục build và `node_modules` không nằm trong git.
+Nhận xét phạm vi sửa: thay đổi chỉ nằm trong `BookingService`/`BookingController`, thêm `ReportController`, hai DTO mới, entity + repository lịch sử gia hạn, bốn tệp frontend (`index.html`, `App.jsx`, `bookingsApi.js`, `styles.css`), `.gitignore` (thêm bỏ qua thư mục build của IDE), ba tệp tài liệu chuẩn bị và `submission.md`. Không sửa `sample-agent.diff`, `database/init.sql`, cấu hình chạy hay các model/DTO có sẵn khác; `.env`, thư mục build và `node_modules` không nằm trong git.
