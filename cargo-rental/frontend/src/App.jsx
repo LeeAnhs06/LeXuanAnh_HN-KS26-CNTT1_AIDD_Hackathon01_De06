@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { createBooking, fetchBookings, fetchCars, fetchHealth, pickUpBooking } from "./api/bookingsApi";
+import {
+  createBooking,
+  extendBooking,
+  fetchBookingDetail,
+  fetchBookings,
+  fetchCars,
+  fetchHealth,
+  pickUpBooking,
+} from "./api/bookingsApi";
 
 const INITIAL_FORM = {
   carId: "1",
@@ -27,6 +35,8 @@ export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [filters, setFilters] = useState({ status: "", carType: "", page: 1 });
   const [banner, setBanner] = useState(null);
+  const [extensionInputs, setExtensionInputs] = useState({});
+  const [selectedHistory, setSelectedHistory] = useState(null);
 
   async function refreshList(nextFilters = filters) {
     try {
@@ -66,6 +76,31 @@ export default function App() {
       const data = await pickUpBooking(booking.id);
       setBanner({ type: "ok", text: `Đã giao xe đơn #${data.booking.id}` });
       await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleExtend(booking) {
+    const rawDays = extensionInputs[booking.id];
+    const extraDays = rawDays === undefined || rawDays === "" ? undefined : Number(rawDays);
+    try {
+      const data = await extendBooking(booking.id, extraDays);
+      setBanner({
+        type: "ok",
+        text: `Đã gia hạn đơn #${data.booking.id} thêm ${extraDays} ngày, phí lần này ${money(data.fee)}`,
+      });
+      setSelectedHistory({ booking: data.booking, history: data.history || [] });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleViewHistory(booking) {
+    try {
+      const data = await fetchBookingDetail(booking.id);
+      setSelectedHistory({ booking: data.booking, history: data.history || [] });
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -147,9 +182,32 @@ export default function App() {
                 <td>{money(booking.rentalFee + booking.extensionFee)}</td>
                 <td>{STATUS_LABELS[booking.status] || booking.status}</td>
                 <td>
-                  {booking.status === "BOOKED" && (
-                    <button type="button" onClick={() => handlePickup(booking)}>Giao xe</button>
-                  )}
+                  <div className="action-cell">
+                    {booking.status === "BOOKED" && (
+                      <button type="button" onClick={() => handlePickup(booking)}>Giao xe</button>
+                    )}
+                    {(booking.status === "BOOKED" || booking.status === "ON_TRIP") && (
+                      <>
+                        <input
+                          type="number"
+                          min="1"
+                          max="10"
+                          step="1"
+                          placeholder="Ngày thêm"
+                          value={extensionInputs[booking.id] || ""}
+                          onChange={(e) =>
+                            setExtensionInputs({ ...extensionInputs, [booking.id]: e.target.value })
+                          }
+                        />
+                        <button type="button" className="secondary" onClick={() => handleExtend(booking)}>
+                          Gia hạn
+                        </button>
+                      </>
+                    )}
+                    <button type="button" className="secondary" onClick={() => handleViewHistory(booking)}>
+                      Lịch sử
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -163,6 +221,34 @@ export default function App() {
           <button disabled={pageInfo.page >= pageInfo.totalPages} onClick={() => goToPage(pageInfo.page + 1)}>Trang sau</button>
         </div>
       </div>
+
+      {selectedHistory && (
+        <div className="card">
+          <h3>Lịch sử gia hạn của đơn #{selectedHistory.booking.id}</h3>
+          {selectedHistory.history.length === 0 ? (
+            <p>Chưa có lần gia hạn nào được lưu.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Ngày kết thúc cũ</th><th>Ngày kết thúc mới</th><th>Số ngày thêm</th><th>Phí</th><th>Ngày gia hạn</th>
+                </tr>
+              </thead>
+              <tbody>
+                {selectedHistory.history.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.oldEndDate}</td>
+                    <td>{item.newEndDate}</td>
+                    <td>{item.addedDays}</td>
+                    <td>{money(item.fee)}</td>
+                    <td>{item.createdAt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
     </div>
   );
 }
