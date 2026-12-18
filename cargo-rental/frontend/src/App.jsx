@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createBooking, fetchBookings, fetchCars, fetchHealth } from "./api/bookingsApi";
+import { createBooking, fetchBookings, fetchCars, fetchHealth, pickUpBooking } from "./api/bookingsApi";
 
 const INITIAL_FORM = {
   carId: "1",
@@ -25,7 +25,7 @@ export default function App() {
   const [bookings, setBookings] = useState([]);
   const [pageInfo, setPageInfo] = useState({ page: 1, totalPages: 0, totalItems: 0 });
   const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "", page: 1 });
+  const [filters, setFilters] = useState({ status: "", carType: "", page: 1 });
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters) {
@@ -55,6 +55,16 @@ export default function App() {
       const data = await createBooking({ ...form, carId: Number(form.carId) });
       setBanner({ type: "ok", text: `Đã tạo đơn #${data.booking.id}` });
       setForm(INITIAL_FORM);
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handlePickup(booking) {
+    try {
+      const data = await pickUpBooking(booking.id);
+      setBanner({ type: "ok", text: `Đã giao xe đơn #${data.booking.id}` });
       await refreshList();
     } catch (err) {
       setBanner({ type: "err", text: err.message });
@@ -114,22 +124,33 @@ export default function App() {
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+          <select value={filters.carType} onChange={(e) => changeFilter("carType", e.target.value)}>
+            <option value="">Tất cả loại xe</option>
+            <option value="SEDAN">SEDAN</option>
+            <option value="SUV">SUV</option>
+            <option value="MPV">MPV</option>
+          </select>
         </div>
         <table>
           <thead>
             <tr>
-              <th>ID</th><th>Xe</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê + gia hạn</th><th>Trạng thái</th>
+              <th>ID</th><th>Xe</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê + gia hạn</th><th>Trạng thái</th><th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {bookings.map((booking) => (
               <tr key={booking.id}>
                 <td>{booking.id}</td>
-                <td>{booking.car?.name}</td>
+                <td>{booking.car?.name} ({booking.car?.carType})</td>
                 <td>{booking.customerName}</td>
                 <td>{booking.startDate} → {booking.endDate}</td>
                 <td>{money(booking.rentalFee + booking.extensionFee)}</td>
                 <td>{STATUS_LABELS[booking.status] || booking.status}</td>
+                <td>
+                  {booking.status === "BOOKED" && (
+                    <button type="button" onClick={() => handlePickup(booking)}>Giao xe</button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

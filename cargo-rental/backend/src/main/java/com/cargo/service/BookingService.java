@@ -5,6 +5,7 @@ import com.cargo.exception.ApiException;
 import com.cargo.model.Booking;
 import com.cargo.model.BookingStatus;
 import com.cargo.model.Car;
+import com.cargo.model.CarType;
 import com.cargo.repository.BookingRepository;
 import com.cargo.repository.CarRepository;
 import java.time.LocalDate;
@@ -20,6 +21,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class BookingService {
   public static final int MAX_BOOKING_DAYS = 30;
+  public static final long DEFAULT_PAGE_SIZE = 10;
+  public static final long MAX_PAGE_SIZE = 50;
+  public static final long MAX_PICKUP_DELAY_DAYS = 1;
   private static final List<BookingStatus> HOLDING_STATUSES = List.of(BookingStatus.BOOKED, BookingStatus.ON_TRIP);
 
   private final BookingRepository bookingRepository;
@@ -62,7 +66,27 @@ public class BookingService {
     return carRepository.findAllByOrderByIdAsc();
   }
 
-  public Map<String, Object> listBookings(String statusFilter, int page, int size) {
+  /** Parse a whole number >= 1. Missing parameter uses the default; huge page numbers stay huge. */
+  private long parseWholeNumber(String raw, long defaultValue, String fieldName) {
+    if (raw == null) {
+      return defaultValue;
+    }
+    if (!raw.matches("-?\\d+")) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a whole number");
+    }
+    long value;
+    try {
+      value = Long.parseLong(raw);
+    } catch (NumberFormatException ex) {
+      value = raw.startsWith("-") ? -1 : Long.MAX_VALUE;
+    }
+    if (value < 1) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be 1 or more");
+    }
+    return value;
+  }
+
+  public Map<String, Object> listBookings(String statusFilter, String carTypeFilter, String rawPage, String rawSize) {
     BookingStatus status = null;
     if (statusFilter != null && !statusFilter.isEmpty()) {
       try {
@@ -71,25 +95,72 @@ public class BookingService {
         throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid status filter");
       }
     }
+    CarType carType = null;
+    if (carTypeFilter != null && !carTypeFilter.isEmpty()) {
+      try {
+        carType = CarType.valueOf(carTypeFilter);
+      } catch (IllegalArgumentException ex) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid carType filter");
+      }
+    }
+    long page = parseWholeNumber(rawPage, 1, "page");
+    long size = parseWholeNumber(rawSize, DEFAULT_PAGE_SIZE, "size");
+    if (size > MAX_PAGE_SIZE) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "size must be between 1 and " + MAX_PAGE_SIZE);
+    }
 
     List<Booking> bookings = bookingRepository.findAllByOrderByIdAsc();
     if (status != null) {
       final BookingStatus targetStatus = status;
       bookings = bookings.stream().filter(b -> b.getStatus() == targetStatus).toList();
     }
+    if (carType != null) {
+      final CarType targetType = carType;
+      bookings = bookings.stream().filter(b -> b.getCar().getCarType() == targetType).toList();
+    }
 
     int totalItems = bookings.size();
-    int totalPages = (totalItems + size - 1) / size;
-    int fromIndex = Math.min(page * size, totalItems);
-    int toIndex = Math.min(fromIndex + size, totalItems);
+    int totalPages = totalItems == 0 ? 0 : (int) ((totalItems + size - 1) / size);
+    List<Booking> pageItems;
+    if (totalItems == 0 || page > totalPages) {
+      pageItems = List.of();
+    } else {
+      int fromIndex = (int) ((page - 1) * size);
+      int toIndex = (int) Math.min(fromIndex + size, totalItems);
+      pageItems = bookings.subList(fromIndex, toIndex);
+    }
 
     Map<String, Object> result = new LinkedHashMap<>();
-    result.put("bookings", bookings.subList(fromIndex, toIndex));
+    result.put("bookings", pageItems);
     result.put("page", page);
     result.put("size", size);
     result.put("totalItems", totalItems);
     result.put("totalPages", totalPages);
     return result;
+  }
+
+  private Booking findBooking(String rawId) {
+    Long bookingId;
+    try {
+      bookingId = Long.valueOf(rawId);
+    } catch (RuntimeException ex) {
+      throw new ApiException(HttpStatus.NOT_FOUND, "Booking not found");
+    }
+    return bookingRepository.findById(bookingId)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Booking not found"));
+  }
+
+  public Booking pickUpCar(String rawId) {
+    Booking booking = findBooking(rawId);
+    if (booking.getStatus() != BookingStatus.BOOKED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED bookings can be picked up");
+    }
+    long daysSinceStart = ChronoUnit.DAYS.between(booking.getStartDate(), getToday());
+    if (daysSinceStart < 0 || daysSinceStart > MAX_PICKUP_DELAY_DAYS) {
+      throw new ApiException(HttpStatus.CONFLICT, "Pick-up is only allowed on the start date or the day after");
+    }
+    booking.setStatus(BookingStatus.ON_TRIP);
+    return bookingRepository.save(booking);
   }
 
   private boolean hasConflict(Long carId, LocalDate start, LocalDate end) {

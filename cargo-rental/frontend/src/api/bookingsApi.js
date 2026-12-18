@@ -14,12 +14,17 @@ export async function fetchCars() {
   return parseResponse(await fetch("/api/cars"));
 }
 
-export async function fetchBookings({ status = "", page = 1, size = 10 } = {}) {
+export async function fetchBookings({ status = "", carType = "", page = 1, size = 10 } = {}) {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
+  if (carType) params.set("carType", carType);
   params.set("page", String(page));
   params.set("size", String(size));
   return parseResponse(await fetch(`/api/bookings?${params.toString()}`));
+}
+
+export async function pickUpBooking(id) {
+  return parseResponse(await fetch(`/api/bookings/${id}/pickup`, { method: "POST" }));
 }
 
 export async function createBooking(payload) {
