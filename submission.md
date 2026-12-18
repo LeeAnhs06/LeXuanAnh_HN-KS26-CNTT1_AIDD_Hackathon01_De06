@@ -1,11 +1,11 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
 - **Mã đề:** 06
-- **Họ và tên:**
-- **Lớp:**
-- **Link repository GitHub:**
-- **Hệ điều hành:** (Windows / macOS)
-- **Phiên bản Java, Node.js:**
+- **Họ và tên:** Lê Xuân Ánh
+- **Lớp:** CNTT1
+- **Link repository GitHub:** (chưa tạo — sẽ bổ sung sau khi tạo repo)
+- **Hệ điều hành:** Windows
+- **Phiên bản Java, Node.js:** Java OpenJDK 17.0.18, Node.js v22.19.0 (npm 11.19.0)
 
 ---
 
@@ -14,7 +14,12 @@
 Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch trong repository (giảng viên chấm trực tiếp trên các tệp này). Ghi rõ tệp và mục chứa quyết định của bạn về trường hợp trả xe muộn vài giờ (mục 4.3):
 
 ```text
-(Ghi tại đây)
+PROJECT_CONVENTIONS.md  — quy ước dự án cho agent
+SPECIFICATION.md        — đặc tả nghiệp vụ (mục 4.1, 4.2, 4.3), trường hợp biên và phạm vi không làm
+PLAN.md                 — kế hoạch chia bước, mỗi bước có cách kiểm chạy thật
+
+Quyết định tự chọn về trả xe đúng ngày endDate nhưng sau 18:00 nằm trong
+SPECIFICATION.md, mục 3.2 "Quyết định tự chọn: trả xe đúng ngày endDate sau 18:00".
 ```
 
 ---
